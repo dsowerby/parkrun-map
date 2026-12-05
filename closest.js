@@ -90,6 +90,8 @@ function initMap() {
 		position:'topright'
 	}).addTo(mymap);
 
+	addAthleteControl();
+
 	markerGroup = L.featureGroup().addTo(mymap);
 
 	L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -98,6 +100,56 @@ function initMap() {
 	}).addTo(mymap);
 
 	mymap.on('contextmenu', function (eventData) { window.location.hash ='#25-'+eventData.latlng.lat + ',' + eventData.latlng.lng; });
+}
+
+function addAthleteControl() {
+	var AthleteControl = L.Control.extend({
+		options: { position: 'topleft' },
+		onAdd: function() {
+			var container = L.DomUtil.create('div', 'leaflet-bar leaflet-control');
+			var link = L.DomUtil.create('a', '', container);
+			link.href = '#';
+			link.title = 'Change Athlete ID';
+			link.setAttribute('role', 'button');
+			link.innerHTML = '<i class="fas fa-user" style="line-height: inherit;"></i>';
+			L.DomEvent.disableClickPropagation(container);
+			L.DomEvent.on(link, 'click', function(e) {
+				L.DomEvent.preventDefault(e);
+				promptForAthleteId();
+			});
+			return container;
+		}
+	});
+	mymap.addControl(new AthleteControl());
+}
+
+function promptForAthleteId() {
+	var current = typeof(options.athleteId) === 'string' ? 'A' + options.athleteId : '';
+	var entered = window.prompt('Enter Athlete ID (leave blank to clear)', current);
+	if (entered === null) {
+		return;
+	}
+
+	entered = entered.trim();
+	if (entered.toUpperCase().startsWith('A')) {
+		entered = entered.substring(1);
+	}
+
+	if (entered === '') {
+		delete options.athleteId;
+	} else if (/^[0-9]+$/.test(entered)) {
+		options.athleteId = entered;
+	} else {
+		toastr.error('Invalid Athlete ID: ' + entered);
+		return;
+	}
+
+	// store at the site root so it matches the cookie written by /option/
+	var pathArray = window.location.pathname.split('/');
+	var path = pathArray.splice(0, pathArray.length - 2).join('/') + '/';
+	Cookies.set('options', JSON.stringify(options), { expires: 3650, path: path, secure: true });
+
+	load();
 }
 
 function centreMap() {
@@ -260,13 +312,15 @@ function displayEvents(closest) {
 	}
 	delete closestEventDistances;
 
-	if (typeof(options.athleteId === 'string')) {
+	if (typeof(options.athleteId) === 'string') {
 		if (typeof(athleteData[options.athleteId]) === 'undefined') {
 			$.ajax({
 				url: '../athletes/' + options.athleteId + '.json',
 				async: false,
 			}).done(function(data) {
 				athleteData[options.athleteId] = data;
+			}).fail(function() {
+				toastr.warning('No data found for athlete A' + options.athleteId);
 			});
 		}
 	}
